@@ -47,11 +47,17 @@ public sealed class CartRepositoryTests : IDisposable
     }
 
     [Fact]
-    public async Task Add_caps_quantity_at_maximum()
+    public async Task Add_accepts_maximum_and_rejects_overflow_without_changing_cart()
     {
         await _repository.AddItemAsync(new AddCartItemRequest { ProductId = 1, Quantity = 90 });
-        var cart = await _repository.AddItemAsync(new AddCartItemRequest { ProductId = 1, Quantity = 50 });
-        Assert.Equal(CartRepository.MaxQuantity, Assert.Single(cart.Items).Quantity);
+        var cart = await _repository.AddItemAsync(new AddCartItemRequest { ProductId = 1, Quantity = 9 });
+        Assert.Equal(99, Assert.Single(cart.Items).Quantity);
+        var error = await Assert.ThrowsAsync<ValidationException>(() =>
+            _repository.AddItemAsync(new AddCartItemRequest { ProductId = 1, Quantity = 1 }));
+        Assert.Contains("exceed the maximum of 99", error.Message);
+        var after = await _repository.GetAsync();
+        Assert.Equal(99, Assert.Single(after.Items).Quantity);
+        Assert.Equal(cart.Subtotal, after.Subtotal);
     }
 
     [Fact]
@@ -254,6 +260,39 @@ public sealed class CartRepositoryTests : IDisposable
         Assert.Equal(10, Assert.Single(cart.Items).Quantity);
     }
 
+    [Fact]
+    public async Task Concurrent_adds_at_limit_accept_only_one_and_reject_the_other()
+    {
+        await _repository.AddItemAsync(new AddCartItemRequest { ProductId = 1, Quantity = 98 });
+        using var start = new ManualResetEventSlim(false);
+        var tasks = Enumerable.Range(0, 2).Select(_ => Task.Run(async () =>
+        {
+            start.Wait();
+            return await Record.ExceptionAsync(() =>
+                _repository.AddItemAsync(new AddCartItemRequest { ProductId = 1, Quantity = 1 }));
+        })).ToArray();
+        start.Set();
+        var results = await Task.WhenAll(tasks);
+        Assert.Single(results, error => error is null);
+        var rejected = Assert.Single(results, error => error is ValidationException);
+        Assert.Contains("exceed the maximum of 99", rejected!.Message);
+        var cart = await _repository.GetAsync();
+        Assert.Equal(99, Assert.Single(cart.Items).Quantity);
+        Assert.Equal(990, cart.Subtotal);
+    }
+
+    [Fact]
+    public async Task Migration_applies_to_existing_database_and_is_idempotent()
+    {
+        Exec("DROP TABLE cart_items;");
+        Exec("DELETE FROM migrations WHERE filename = '003_add_cart_items.sql';");
+        var migrator = new DatabaseMigrator(_factory, NullLogger<DatabaseMigrator>.Instance);
+        await migrator.InitializeAsync(seedOnStartup: false);
+        await _repository.AddItemAsync(new AddCartItemRequest { ProductId = 1, Quantity = 2 });
+        await migrator.InitializeAsync(seedOnStartup: false);
+        Assert.Equal(2, Assert.Single((await _repository.GetAsync()).Items).Quantity);
+    }
+
     private void Exec(string sql)
     {
         using var connection = _factory.OpenConnectionAsync().GetAwaiter().GetResult();
@@ -282,7 +321,7 @@ public sealed class CartRepositoryTests : IDisposable
         SqliteConnection.ClearAllPools();
         foreach (var suffix in new[] { "", "-wal", "-shm" })
         {
-            try { File.Delete(_dbFile + suffix); } catch (IOException) { }
+            File.Delete(_dbFile + suffix);
         }
     }
 }

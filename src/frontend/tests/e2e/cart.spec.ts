@@ -23,6 +23,19 @@ test.describe('Cart API error paths', () => {
     expect(cart.subtotal).toBe(0);
   });
 
+  test('rejects cumulative overflow and preserves the cart', async ({ request }) => {
+    const url = `${apiBase()}/api/cart/items`;
+    expect((await request.post(url, { data: { productId: 1, quantity: 98 } })).status()).toBe(200);
+    const responses = await Promise.all([1, 1].map((quantity) =>
+      request.post(url, { data: { productId: 1, quantity } })));
+    expect(responses.map((response) => response.status()).sort()).toEqual([200, 400]);
+    const rejected = responses.find((response) => response.status() === 400)!;
+    expect((await rejected.json()).error.message).toContain('exceed the maximum of 99');
+    const cart = await (await request.get(`${apiBase()}/api/cart`)).json();
+    expect(cart.items).toHaveLength(1);
+    expect(cart.items[0].quantity).toBe(99);
+  });
+
   test('returns 404 for unknown products and cart lines', async ({ request }) => {
     const add = await request.post(`${apiBase()}/api/cart/items`, { data: { productId: 999999, quantity: 1 } });
     expect(add.status()).toBe(404);
@@ -90,5 +103,20 @@ test.describe('Cart', () => {
     // Remove it
     await page.getByRole('button', { name: /^Remove .* from cart$/ }).click();
     await expect(page.getByTestId('cart-empty')).toBeVisible();
+  });
+
+  test('shows the server validation error when adding beyond the limit', async ({ page, request }) => {
+    const increase = page.locator('[id^="increase-qty-"]').first();
+    const id = (await increase.getAttribute('id'))!.replace('increase-qty-', '');
+    const response = await request.post(`${apiBase()}/api/cart/items`, {
+      data: { productId: Number(id), quantity: 99 },
+    });
+    expect(response.status()).toBe(200);
+    await increase.click();
+    await page.locator(`[id="add-to-cart-${id}"]`).click();
+    await expect(page.getByRole('alert')).toContainText('exceed the maximum of 99');
+    const cart = await (await request.get(`${apiBase()}/api/cart`)).json();
+    expect(cart.items).toHaveLength(1);
+    expect(cart.items[0].quantity).toBe(99);
   });
 });

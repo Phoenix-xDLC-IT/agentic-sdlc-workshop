@@ -14,6 +14,9 @@ public sealed class CartController(CartRepository repository) : ControllerBase
     public async Task<ActionResult<Cart>> Get() => Ok(await _repository.GetAsync());
 
     [HttpPost("items")]
+    [ProducesResponseType(typeof(Cart), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<Cart>> AddItem([FromBody] AddCartItemRequest request) =>
         Ok(await _repository.AddItemAsync(request));
 

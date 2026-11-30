@@ -30,6 +30,11 @@ export default function Products() {
   const { data: products, isLoading, error } = useQuery('products', fetchProducts);
   const { darkMode } = useTheme();
   const { addItem } = useCart();
+  const addError = axios.isAxiosError<{ error?: { code?: string; message?: string } }>(addItem.error) &&
+    addItem.error.response?.status === 400 &&
+    addItem.error.response.data?.error?.code === 'VALIDATION_ERROR'
+    ? addItem.error.response.data.error.message
+    : undefined;
 
   const filteredProducts = products?.filter(
     (product) =>
@@ -130,7 +135,7 @@ export default function Products() {
 
           {addItem.isError && (
             <div role="alert" className="text-red-500 text-center">
-              Could not add item to cart. Please try again.
+              {addError || 'Could not add item to cart. Please try again.'}
             </div>
           )}
           {addItem.isSuccess && (

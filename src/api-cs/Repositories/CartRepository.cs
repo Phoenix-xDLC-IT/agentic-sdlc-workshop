@@ -56,15 +56,19 @@ public sealed class CartRepository(SqliteConnectionFactory connectionFactory)
             INSERT INTO cart_items (product_id, quantity)
             VALUES ($productId, $quantity)
             ON CONFLICT(product_id) DO UPDATE SET
-                quantity = MIN(quantity + excluded.quantity, $max),
-                updated_at = CURRENT_TIMESTAMP;
+                quantity = quantity + excluded.quantity,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE quantity <= $max - excluded.quantity;
             """;
         await using var cmd = connection.CreateCommand();
         cmd.CommandText = sql;
         cmd.Parameters.AddWithValue("$productId", request.ProductId);
         cmd.Parameters.AddWithValue("$quantity", request.Quantity);
         cmd.Parameters.AddWithValue("$max", MaxQuantity);
-        await cmd.ExecuteNonQueryAsync();
+        if (await cmd.ExecuteNonQueryAsync() == 0)
+        {
+            throw new ValidationException($"adding this quantity would exceed the maximum of {MaxQuantity} per product");
+        }
 
         return await GetAsync();
     }
