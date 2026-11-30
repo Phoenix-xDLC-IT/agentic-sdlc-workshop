@@ -15,7 +15,7 @@ export default function Navigation() {
       className={`${darkMode ? 'bg-dark/95' : 'bg-white/95'} backdrop-blur-sm fixed w-full z-50 shadow-md transition-colors duration-300`}
     >
       <div className="max-w-7xl mx-auto px-4">
-        <div className="flex items-center justify-between h-16">
+        <div className="flex items-center justify-between h-12 md:h-16">
           <div className="flex-shrink-0 flex items-center">
             <Link to="/" className="flex items-center">
               <img src="/copilot.png" alt="Copilot icon" className="h-8 w-auto" />
@@ -155,6 +155,12 @@ export default function Navigation() {
             )}
           </div>
         </div>
+        <Link
+          to="/cart"
+          className={`md:hidden block pb-2 text-sm font-medium ${darkMode ? 'text-light hover:text-primary' : 'text-gray-700 hover:text-primary'}`}
+        >
+          Cart
+        </Link>
       </div>
     </nav>
   );

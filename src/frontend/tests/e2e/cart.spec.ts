@@ -119,4 +119,18 @@ test.describe('Cart', () => {
     expect(cart.items).toHaveLength(1);
     expect(cart.items[0].quantity).toBe(99);
   });
+
+  test('mobile users can add an item and navigate to the cart', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator('[id^="increase-qty-"]').first().click();
+    await page.locator('[id^="add-to-cart-"]').first().click();
+    await expect(page.getByText('Added to cart.')).toBeVisible();
+
+    const cartLink = page.getByRole('navigation').getByRole('link', { name: 'Cart', exact: true });
+    await expect(cartLink).toBeInViewport();
+    await cartLink.click();
+    await expect(page).toHaveURL(/\/cart/);
+    await expect(page.locator('[data-testid^="cart-item-"]').first()).toBeVisible();
+    await expect(page.getByLabel(/^Quantity of/)).toHaveText('1');
+  });
 });
